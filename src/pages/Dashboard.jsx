@@ -1,172 +1,298 @@
-<<<<<<< HEAD
-export default function Dashboard() {
-  const stats = [
-    { label: 'Total Glossary Terms', value: '24', change: '+12% this month' },
-    { label: 'Active AI Queries', value: '1,420', change: '+5% today' },
-    { label: 'Verified Definitions', value: '88%', change: 'Target: 90%' },
-    { label: 'System Health', value: 'Operational', change: '99.9% uptime' },
-  ];
-
-  return (
-    <div style={{ maxWidth: '1000px', margin: '0 auto' }}>
-      <h2 style={{ fontSize: '1.75rem', fontWeight: 'bold', marginBottom: '0.5rem' }}>Dashboard Overview</h2>
-      <p style={{ color: '#94a3b8', marginBottom: '1.5rem' }}>Real-time metrics and system performance.</p>
-
-      {/* Grid of Metric Cards */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1rem', marginBottom: '2rem' }}>
-        {stats.map((stat, index) => (
-          <div key={index} style={{ backgroundColor: '#1e293b', border: '1px solid #334155', borderRadius: '0.5rem', padding: '1.25rem' }}>
-            <p style={{ color: '#94a3b8', fontSize: '0.85rem', marginBottom: '0.5rem' }}>{stat.label}</p>
-            <h3 style={{ fontSize: '1.5rem', fontWeight: 'bold', marginBottom: '0.25rem', color: '#fff' }}>{stat.value}</h3>
-            <span style={{ fontSize: '0.75rem', color: '#34d399' }}>{stat.change}</span>
-          </div>
-        ))}
-      </div>
-=======
-import React from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Database, Activity, CheckCircle2, ArrowUpRight, Sparkles, MessageSquare, BookOpen, ShieldAlert } from 'lucide-react';
+import {
+  Activity,
+  BookOpen,
+  CheckCircle2,
+  Database,
+  MessageSquare,
+  RefreshCw,
+  ArrowUpRight,
+  AlertCircle,
+  Play,
+} from 'lucide-react';
+import { getDataSources, getGlossary, getHistory } from '../Services/api';
 
 export default function Dashboard() {
   const navigate = useNavigate();
 
+  const [history, setHistory] = useState([]);
+  const [glossaryCount, setGlossaryCount] = useState(0);
+  const [dataSourceCount, setDataSourceCount] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [statusFilter, setStatusFilter] = useState('All');
+
+  const fetchDashboardData = async () => {
+    const [histRes, glosRes, dsRes] = await Promise.all([
+      getHistory(),
+      getGlossary(),
+      getDataSources(),
+    ]);
+    return {
+      history: Array.isArray(histRes.data) ? histRes.data : [],
+      glossaryCount: Array.isArray(glosRes.data) ? glosRes.data.length : 0,
+      dataSourceCount: Array.isArray(dsRes.data) ? dsRes.data.length : 0,
+    };
+  };
+
+  const loadDashboard = async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const data = await fetchDashboardData();
+      setHistory(data.history);
+      setGlossaryCount(data.glossaryCount);
+      setDataSourceCount(data.dataSourceCount);
+    } catch (err) {
+      setError(err.response?.data?.message || 'Unable to load dashboard metrics from API.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    let active = true;
+    fetchDashboardData()
+      .then((data) => {
+        if (!active) return;
+        setHistory(data.history);
+        setGlossaryCount(data.glossaryCount);
+        setDataSourceCount(data.dataSourceCount);
+      })
+      .catch((err) => {
+        if (!active) return;
+        setError(err.response?.data?.message || 'Unable to load dashboard metrics from API.');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const stats = useMemo(() => {
+    const total = history.length;
+    const succeeded = history.filter((q) => q.executionStatus === 'Success').length;
+    const rate = total > 0 ? Math.round((succeeded / total) * 100) : 0;
+    return { total, succeeded, rate };
+  }, [history]);
+
+  const filteredHistory = useMemo(() => {
+    if (statusFilter === 'Success') {
+      return history.filter((h) => h.executionStatus === 'Success');
+    }
+    if (statusFilter === 'Failed') {
+      return history.filter((h) => h.executionStatus !== 'Success');
+    }
+    return history;
+  }, [history, statusFilter]);
+
   return (
-    <div style={{ width: '100%', color: '#f8fafc', boxSizing: 'border-box' }}>
-      
-      {/* 1. Welcome Enterprise Banner */}
-      <div style={{
-        background: 'linear-gradient(135deg, #1e293b 0%, #0f172a 100%)',
-        border: '1px solid #334155',
-        borderRadius: '16px',
-        padding: '2rem',
-        marginBottom: '2rem',
-        position: 'relative',
-        overflow: 'hidden',
-        boxShadow: '0 10px 25px -5px rgba(0, 0, 0, 0.3)'
-      }}>
-        <div style={{
-          position: 'absolute',
-          top: '-20px',
-          right: '-20px',
-          width: '150px',
-          height: '150px',
-          background: 'radial-gradient(circle, rgba(59,130,246,0.15) 0%, rgba(0,0,0,0) 70%)',
-          borderRadius: '50%',
-          pointerEvents: 'none'
-        }} />
-        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', padding: '0.35rem 0.75rem', borderRadius: '20px', backgroundColor: '#3b82f61a', border: '1px solid #3b82f640', color: '#60a5fa', fontSize: '0.775rem', fontWeight: '600', marginBottom: '0.75rem' }}>
-          <Sparkles size={14} /> AI-Powered Analytics Active
+    <div>
+      <div className="page-header">
+        <div>
+          <h1 className="page-title">Analytics Dashboard</h1>
+          <p className="page-subtitle">
+            Live overview of executed queries, connected databases, and semantic glossary coverage.
+          </p>
         </div>
-        <h1 style={{ fontSize: 'clamp(1.5rem, 3vw, 2.25rem)', fontWeight: 'bold', margin: '0 0 0.5rem 0', letterSpacing: '-0.025em' }}>
-          Welcome back, Analyst
-        </h1>
-        <p style={{ color: '#94a3b8', fontSize: '0.95rem', margin: '0 0 1.5rem 0', maxWidth: '600px', lineHeight: '1.5' }}>
-          Your schema-aware business analyst is synchronized with enterprise databases. Monitor live metrics, query schemas, or explore verified definitions below.
-        </p>
-        <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
-          <button
-            onClick={() => navigate('/chat')}
-            style={{
-              padding: '0.65rem 1.25rem',
-              backgroundColor: '#2563eb',
-              color: '#ffffff',
-              border: 'none',
-              borderRadius: '8px',
-              fontWeight: '600',
-              fontSize: '0.875rem',
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '0.5rem',
-              boxShadow: '0 4px 12px rgba(37, 99, 235, 0.3)',
-              transition: 'all 0.2s ease'
-            }}
-          >
-            <MessageSquare size={16} /> Start AI Query <ArrowUpRight size={16} />
+
+        <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap' }}>
+          <button type="button" className="btn btn-secondary" onClick={loadDashboard} disabled={loading}>
+            <RefreshCw size={16} />
+            Refresh
           </button>
-          <button
-            onClick={() => navigate('/glossary')}
-            style={{
-              padding: '0.65rem 1.25rem',
-              backgroundColor: '#1e293b',
-              color: '#f8fafc',
-              border: '1px solid #334155',
-              borderRadius: '8px',
-              fontWeight: '600',
-              fontSize: '0.875rem',
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '0.5rem',
-              transition: 'all 0.2s ease'
-            }}
-          >
-            <BookOpen size={16} /> Explore Glossary
+          <button type="button" className="btn btn-primary" onClick={() => navigate('/chat')}>
+            <MessageSquare size={16} />
+            Open AI Analyst
+            <ArrowUpRight size={16} />
           </button>
         </div>
       </div>
 
-      {/* 2. Metrics Grid */}
-      <div style={{
-        display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
-        gap: '1.25rem',
-        marginBottom: '2rem'
-      }}>
-        {/* Card 1 */}
-        <div style={{ backgroundColor: '#1e293b', border: '1px solid #334155', borderRadius: '14px', padding: '1.5rem', position: 'relative' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '1rem' }}>
-            <span style={{ color: '#94a3b8', fontSize: '0.85rem', fontWeight: '500' }}>Total Glossary Terms</span>
-            <div style={{ padding: '0.5rem', borderRadius: '8px', backgroundColor: '#3b82f61a', color: '#60a5fa' }}>
-              <BookOpen size={18} />
-            </div>
+      {error && (
+        <div className="alert alert-error" style={{ marginBottom: '1.25rem' }}>
+          <AlertCircle size={17} style={{ flexShrink: 0, marginTop: 2 }} />
+          <span>{error}</span>
+        </div>
+      )}
+
+      {/* KPI Cards */}
+      <div className="kpi-grid">
+        <div className="card card-pad">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.65rem' }}>
+            <span style={{ fontSize: '0.84rem', color: 'var(--text-muted)', fontWeight: 600 }}>Executed Queries</span>
+            <span className="badge badge-accent"><Activity size={14} /></span>
           </div>
-          <div style={{ fontSize: '2rem', fontWeight: 'bold', color: '#fff', marginBottom: '0.25rem' }}>24</div>
-          <div style={{ color: '#10b981', fontSize: '0.8rem', display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
-            <span>↑ +12% this month</span>
+          <div style={{ fontSize: '1.9rem', fontWeight: 800 }}>{loading ? '—' : stats.total}</div>
+          <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: '0.25rem' }}>
+            {stats.succeeded} successful executions
           </div>
         </div>
 
-        {/* Card 2 */}
-        <div style={{ backgroundColor: '#1e293b', border: '1px solid #334155', borderRadius: '14px', padding: '1.5rem' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '1rem' }}>
-            <span style={{ color: '#94a3b8', fontSize: '0.85rem', fontWeight: '500' }}>Active AI Queries</span>
-            <div style={{ padding: '0.5rem', borderRadius: '8px', backgroundColor: '#8b5cf61a', color: '#a78bfa' }}>
-              <Activity size={18} />
-            </div>
+        <div className="card card-pad">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.65rem' }}>
+            <span style={{ fontSize: '0.84rem', color: 'var(--text-muted)', fontWeight: 600 }}>Execution Success Rate</span>
+            <span className="badge badge-success"><CheckCircle2 size={14} /></span>
           </div>
-          <div style={{ fontSize: '2rem', fontWeight: 'bold', color: '#fff', marginBottom: '0.25rem' }}>1,420</div>
-          <div style={{ color: '#10b981', fontSize: '0.8rem', display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
-            <span>↑ +5% today</span>
+          <div style={{ fontSize: '1.9rem', fontWeight: 800, color: 'var(--success-text)' }}>
+            {loading ? '—' : `${stats.rate}%`}
+          </div>
+          <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: '0.25rem' }}>
+            Read-only T-SQL validation enabled
           </div>
         </div>
 
-        {/* Card 3 */}
-        <div style={{ backgroundColor: '#1e293b', border: '1px solid #334155', borderRadius: '14px', padding: '1.5rem' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '1rem' }}>
-            <span style={{ color: '#94a3b8', fontSize: '0.85rem', fontWeight: '500' }}>Verified Definitions</span>
-            <div style={{ padding: '0.5rem', borderRadius: '8px', backgroundColor: '#10b9811a', color: '#34d399' }}>
-              <CheckCircle2 size={18} />
-            </div>
+        <div
+          className="card card-pad"
+          style={{ cursor: 'pointer' }}
+          onClick={() => navigate('/glossary')}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.65rem' }}>
+            <span style={{ fontSize: '0.84rem', color: 'var(--text-muted)', fontWeight: 600 }}>Glossary Terms</span>
+            <span className="badge badge-accent"><BookOpen size={14} /></span>
           </div>
-          <div style={{ fontSize: '2rem', fontWeight: 'bold', color: '#fff', marginBottom: '0.25rem' }}>88%</div>
-          <div style={{ color: '#94a3b8', fontSize: '0.8rem' }}>Target threshold: 90%</div>
+          <div style={{ fontSize: '1.9rem', fontWeight: 800 }}>{loading ? '—' : glossaryCount}</div>
+          <div style={{ fontSize: '0.78rem', color: 'var(--accent-text)', marginTop: '0.25rem' }}>
+            Manage semantic definitions →
+          </div>
         </div>
 
-        {/* Card 4 */}
-        <div style={{ backgroundColor: '#1e293b', border: '1px solid #334155', borderRadius: '14px', padding: '1.5rem' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '1rem' }}>
-            <span style={{ color: '#94a3b8', fontSize: '0.85rem', fontWeight: '500' }}>System Health</span>
-            <div style={{ padding: '0.5rem', borderRadius: '8px', backgroundColor: '#10b9811a', color: '#10b981' }}>
-              <Database size={18} />
-            </div>
+        <div
+          className="card card-pad"
+          style={{ cursor: 'pointer' }}
+          onClick={() => navigate('/datasources')}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.65rem' }}>
+            <span style={{ fontSize: '0.84rem', color: 'var(--text-muted)', fontWeight: 600 }}>Data Sources</span>
+            <span className="badge badge-warning"><Database size={14} /></span>
           </div>
-          <div style={{ fontSize: '1.75rem', fontWeight: 'bold', color: '#10b981', marginBottom: '0.25rem' }}>Operational</div>
-          <div style={{ color: '#94a3b8', fontSize: '0.8rem' }}>99.9% uptime guaranteed</div>
+          <div style={{ fontSize: '1.9rem', fontWeight: 800 }}>{loading ? '—' : dataSourceCount}</div>
+          <div style={{ fontSize: '0.78rem', color: 'var(--accent-text)', marginTop: '0.25rem' }}>
+            Explore schemas & keys →
+          </div>
         </div>
       </div>
 
->>>>>>> origin/feature/frontend
+      {/* Query Audit Log */}
+      <div className="card" style={{ overflow: 'hidden' }}>
+        <div
+          style={{
+            padding: '1rem 1.25rem',
+            borderBottom: '1px solid var(--border-subtle)',
+            display: 'flex',
+            flexWrap: 'wrap',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: '0.75rem',
+          }}
+        >
+          <div>
+            <h2 style={{ fontSize: '1.05rem', fontWeight: 700 }}>Recent Query History</h2>
+            <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+              Audit trail of natural-language questions and executed SQL
+            </p>
+          </div>
+
+          <div style={{ display: 'flex', gap: '0.4rem' }}>
+            {['All', 'Success', 'Failed'].map((status) => (
+              <button
+                key={status}
+                type="button"
+                className={`btn btn-sm ${statusFilter === status ? 'btn-primary' : 'btn-secondary'}`}
+                onClick={() => setStatusFilter(status)}
+              >
+                {status}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="table-wrap">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Question</th>
+                <th>Data Source</th>
+                <th>Generated SQL</th>
+                <th>Status</th>
+                <th>Timestamp</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {loading ? (
+                <tr>
+                  <td colSpan={6} style={{ textAlign: 'center', padding: '2rem', color: 'var(--text-muted)' }}>
+                    Loading query history...
+                  </td>
+                </tr>
+              ) : filteredHistory.length === 0 ? (
+                <tr>
+                  <td colSpan={6} style={{ textAlign: 'center', padding: '2rem', color: 'var(--text-muted)' }}>
+                    No queries recorded yet. Start by asking a question in AI Analyst.
+                  </td>
+                </tr>
+              ) : (
+                filteredHistory.slice(0, 25).map((item) => {
+                  const isOk = item.executionStatus === 'Success';
+                  return (
+                    <tr key={item.id}>
+                      <td style={{ fontWeight: 500, color: 'var(--text-primary)', maxWidth: 260 }}>
+                        {item.naturalLanguageQuestion || 'Manual SQL execution'}
+                      </td>
+                      <td>
+                        <span className="badge badge-neutral">{item.dataSource || 'N/A'}</span>
+                      </td>
+                      <td style={{ maxWidth: 320 }}>
+                        <code
+                          style={{
+                            display: 'block',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap',
+                            fontSize: '0.78rem',
+                            color: 'var(--accent-text)',
+                          }}
+                          title={item.generatedSQL}
+                        >
+                          {item.generatedSQL}
+                        </code>
+                      </td>
+                      <td>
+                        <span className={`badge ${isOk ? 'badge-success' : 'badge-danger'}`}>
+                          {isOk ? 'Success' : 'Failed'}
+                        </span>
+                      </td>
+                      <td style={{ fontSize: '0.8rem', whiteSpace: 'nowrap' }}>
+                        {item.createdAt ? new Date(item.createdAt).toLocaleString() : '—'}
+                      </td>
+                      <td>
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={() =>
+                            navigate('/chat', {
+                              state: {
+                                initialQuestion: item.naturalLanguageQuestion,
+                                initialSql: item.generatedSQL,
+                              },
+                            })
+                          }
+                        >
+                          <Play size={13} /> Inspect
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
     </div>
   );
 }
